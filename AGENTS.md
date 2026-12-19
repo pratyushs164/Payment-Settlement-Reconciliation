@@ -10,4 +10,8 @@ Rules:
 - Only do the task asked. Keep diffs small. No new dependency without saying why.
 Output:
 - You only build. Do not teach or explain concepts unless I ask.
+<<<<<<< HEAD
 - Reply with the code changes and the command to run and verify them. Keep replies short.
+=======
+- Reply with the code changes and the command to run and verify them. Keep replies short.
+>>>>>>> 06b08da (chore: add AGENTS.md and .gitignore)
