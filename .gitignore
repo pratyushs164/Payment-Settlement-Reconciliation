@@ -1,9 +1,26 @@
-
-.env
-.venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
 .pytest_cache/
-data/raw/
-truth/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editors and OS
+.idea/
 .vscode/
+.DS_Store
+Thumbs.db
+
+# Airflow local state
+airflow/logs/
+airflow/airflow.db
