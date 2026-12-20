@@ -76,21 +76,32 @@ def ingest(spark: SparkSession, landing_path: str = DEFAULT_LANDING_PATH) -> Non
             "path_glob_filter": "ledger.csv",
         },
     )
+    queries = []
+    table_names = []
     for config in streams:
         table_suffix = config["table_name"].rsplit(".", 1)[-1]
         table_checkpoint = f"{CHECKPOINT_ROOT}/{table_suffix}"
-        start_stream(
+        query = start_stream(
             spark,
             **config,
             schema_location=f"{table_checkpoint}/schema",
             checkpoint_location=f"{table_checkpoint}/checkpoint",
         )
+        queries.append(query)
+        table_names.append(config["table_name"])
+
+    for query in queries:
+        query.awaitTermination()
+
+    for table_name in table_names:
+        count = spark.table(table_name).count()
+        print(f"{table_name} row count: {count}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--landing-path", default=DEFAULT_LANDING_PATH)
-    args = parser.parse_args()
+    args, _ = parser.parse_known_args()
     spark = SparkSession.builder.getOrCreate()
     ingest(spark, args.landing_path)
 
