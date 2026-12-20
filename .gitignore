@@ -24,3 +24,5 @@ Thumbs.db
 # Airflow local state
 airflow/logs/
 airflow/airflow.db
+
+data/

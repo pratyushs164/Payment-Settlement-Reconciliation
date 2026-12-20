@@ -1,0 +1,11 @@
+{
+  "fee_rate_bps": 250,
+  "tax_rate_bps": 1800,
+  "fault_rates": {
+    "duplicate_webhook": 0.01,
+    "missing_bank_row": 0.01,
+    "wrong_amount": 0.01,
+    "partial_refund": 0.01,
+    "missing_ledger_row": 0.01
+  }
+}
