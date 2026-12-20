@@ -12,3 +12,12 @@ Output:
 - You only build. Do not teach or explain concepts unless I ask.
 
 - Reply with the code changes and the command to run and verify them. Keep replies short.
+
+Project state (end of Phase 1):
+- Generated data is in data/generated: gateway/date=YYYY-MM-DD/events.jsonl,
+  banks/bank=<bank>/date=<settlement_date>/settlement.csv (and settlement_v2.csv),
+  ledger/ledger.csv. Truth files are in data/truth and must never be uploaded or read by pipelines.
+- S3 prefix landing/ is the landing zone. Databricks Free Edition cannot use an external location,
+  so infra/s3_to_volume.py mirrors S3 landing/ into /Volumes/workspace/recon/landing.
+- Tables live in workspace.recon. Checkpoints go in /Volumes/workspace/recon/checkpoints.
+
