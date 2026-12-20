@@ -7,5 +7,9 @@
     "wrong_amount": 0.01,
     "partial_refund": 0.01,
     "missing_ledger_row": 0.01
+  },
+  "file_fault_rates": {
+    "late_file": 0.06,
+    "re_sent_file": 0.06
   }
 }

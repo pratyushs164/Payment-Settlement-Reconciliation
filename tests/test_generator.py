@@ -21,6 +21,7 @@ def test_seed_reproduces_identical_files(tmp_path):
     files2 = {p.relative_to(second): p.read_bytes() for p in second.rglob("*") if p.is_file()}
     assert files1 == files2
     assert (tmp_path / "truth1/manifest.csv").read_bytes() == (tmp_path / "truth2/manifest.csv").read_bytes()
+    assert (tmp_path / "truth1/file_faults.csv").read_bytes() == (tmp_path / "truth2/file_faults.csv").read_bytes()
 
 
 def test_fault_manifest_events_and_bank_schema(tmp_path):
@@ -66,6 +67,67 @@ def test_money_totals_with_faults_disabled(tmp_path):
 
 def test_one_month_default_rates_completes(tmp_path):
     out, truth = tmp_path / "monthly", tmp_path / "monthly-truth"
-    run(out, truth, "2017-10-01", "2017-10-31", 2026)
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"fee_rate_bps": 250, "tax_rate_bps": 1800,
+                                  "fault_rates": {fault: 0 for fault in PAYMENT_FAULTS},
+                                  "file_fault_rates": {"late_file": 0.3, "re_sent_file": 0.3}}), encoding="utf-8")
+    run(out, truth, "2017-10-01", "2017-10-31", 2026, config)
     assert (out / "ledger/ledger.csv").is_file()
     assert (truth / "manifest.csv").is_file()
+    file_faults = read_rows(truth / "file_faults.csv")
+    files = list((out / "banks").glob("bank=*/date=*/settlement.csv"))
+    file_keys = {(p.parts[-3].removeprefix("bank="), p.parts[-2].removeprefix("date=")) for p in files}
+    assert all((row["bank"], row["date"]) in file_keys for row in file_faults)
+    resend_keys = {(row["bank"], row["date"]) for row in file_faults if row["fault"] == "re_sent_file"}
+    v2_files = list((out / "banks").glob("bank=*/date=*/settlement_v2.csv"))
+    v2_keys = {(p.parts[-3].removeprefix("bank="), p.parts[-2].removeprefix("date=")) for p in v2_files}
+    assert v2_keys == resend_keys
+    for v2 in v2_files:
+        assert read_rows(v2) == read_rows(v2.with_name("settlement.csv"))
+    for row in file_faults:
+        if row["fault"] == "late_file":
+            assert int(row["delay_days"]) in (1, 2)
+        else:
+            assert row["fault"] == "re_sent_file" and row["delay_days"] == ""
+
+
+def test_file_faults_match_generated_bank_files(tmp_path):
+    out, truth = tmp_path / "out", tmp_path / "truth"
+    config = tmp_path / "file-fault-config.json"
+    config.write_text(json.dumps({
+        "fee_rate_bps": 250,
+        "tax_rate_bps": 1800,
+        "fault_rates": {fault: 0 for fault in PAYMENT_FAULTS},
+        "file_fault_rates": {"late_file": 0.5, "re_sent_file": 0.5},
+    }), encoding="utf-8")
+    run(out, truth, "2017-10-01", "2017-10-03", 73, config)
+
+    file_faults = read_rows(truth / "file_faults.csv")
+    assert {row["fault"] for row in file_faults} == {"late_file", "re_sent_file"}
+    bank_files = list((out / "banks").glob("bank=*/date=*/settlement.csv"))
+    bank_file_keys = {
+        (path.parts[-3].removeprefix("bank="), path.parts[-2].removeprefix("date="))
+        for path in bank_files
+    }
+    assert all((row["bank"], row["date"]) in bank_file_keys for row in file_faults)
+
+    expected_v2 = {
+        (row["bank"], row["date"])
+        for row in file_faults
+        if row["fault"] == "re_sent_file"
+    }
+    v2_files = list((out / "banks").glob("bank=*/date=*/settlement_v2.csv"))
+    actual_v2 = {
+        (path.parts[-3].removeprefix("bank="), path.parts[-2].removeprefix("date="))
+        for path in v2_files
+    }
+    assert actual_v2 == expected_v2
+    for path in v2_files:
+        assert read_rows(path) == read_rows(path.with_name("settlement.csv"))
+
+    for row in file_faults:
+        if row["fault"] == "late_file":
+            assert int(row["delay_days"]) in (1, 2)
+
+    manifest = read_rows(truth / "manifest.csv")
+    assert all(row["fault"] not in {"late_file", "re_sent_file"} for row in manifest)

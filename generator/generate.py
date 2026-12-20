@@ -14,6 +14,7 @@ RAW = ROOT / "data" / "raw" / "olist"
 BANKS = ("bank_a", "bank_b", "bank_c")
 ELIGIBLE = {"credit_card", "debit_card", "boleto"}
 PAYMENT_FAULTS = ("duplicate_webhook", "missing_bank_row", "wrong_amount", "partial_refund", "missing_ledger_row")
+FILE_FAULTS = ("late_file", "re_sent_file")
 
 
 def paise(value):
@@ -51,11 +52,17 @@ def generate(start, end, seed, out, config_path=None, truth_out=None):
     config_path = Path(config_path) if config_path else Path(__file__).with_name("config.json")
     config = json.loads(config_path.read_text(encoding="utf-8"))
     rates = config["fault_rates"]
+    file_rates = config.get("file_fault_rates", {})
     for name in PAYMENT_FAULTS:
         if not 0 <= rates.get(name, 0) <= 1:
             raise ValueError(f"fault rate {name} must be between 0 and 1")
     if sum(rates.get(name, 0) for name in PAYMENT_FAULTS) > 1:
         raise ValueError("payment fault rates must sum to at most 1")
+    for name in FILE_FAULTS:
+        if not 0 <= file_rates.get(name, 0) <= 1:
+            raise ValueError(f"file fault rate {name} must be between 0 and 1")
+    if sum(file_rates.get(name, 0) for name in FILE_FAULTS) > 1:
+        raise ValueError("file fault rates must sum to at most 1")
 
     rng = random.Random(seed)
     orders = {r["order_id"]: r for r in read_csv(RAW / "olist_orders_dataset.csv")}
@@ -147,11 +154,28 @@ def generate(start, end, seed, out, config_path=None, truth_out=None):
     payment_banks = {p["payment_id"]: p["bank"] for p in payments}
     for row in bank_rows:
         grouped.setdefault((payment_banks[row["payment_id"]], row["settlement_date"]), []).append(row)
-    for (bank, settled), rows in grouped.items():
-        write_csv(out / "banks" / f"bank={bank}" / f"date={settled}" / "settlement.csv", rows, bank_fields)
+    file_truth = []
+    for (bank, settled), rows in sorted(grouped.items()):
+        folder = out / "banks" / f"bank={bank}" / f"date={settled}"
+        write_csv(folder / "settlement.csv", rows, bank_fields)
+        draw = rng.random()
+        cumulative = 0
+        file_fault = None
+        for name in FILE_FAULTS:
+            cumulative += file_rates.get(name, 0)
+            if draw < cumulative:
+                file_fault = name
+                break
+        if file_fault == "late_file":
+            file_truth.append({"bank": bank, "date": settled, "fault": file_fault,
+                               "delay_days": rng.randint(1, 2)})
+        elif file_fault == "re_sent_file":
+            write_csv(folder / "settlement_v2.csv", rows, bank_fields)
+            file_truth.append({"bank": bank, "date": settled, "fault": file_fault, "delay_days": ""})
     write_csv(out / "ledger" / "ledger.csv", ledger,
               ["payment_id", "merchant_id", "gross_paise", "fee_paise", "tax_paise", "net_paise", "status", "updated_at"])
     write_csv(truth_out / "manifest.csv", truth, ["payment_id", "fault", "bank", "date"])
+    write_csv(truth_out / "file_faults.csv", file_truth, ["bank", "date", "fault", "delay_days"])
 
 
 def main():
